@@ -14,6 +14,9 @@ public class Course
     [MaxLength(255)]
     public string Title { get; set; } = string.Empty;
 
+    [MaxLength(20)]
+    public string Status { get; set; } = "active"; // active, completed, cancelled
+
     public string Description { get; set; } = string.Empty;
 
     public int DurationHours { get; set; }
