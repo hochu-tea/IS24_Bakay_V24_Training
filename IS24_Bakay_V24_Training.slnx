@@ -3,4 +3,5 @@
   <Project Path="TrainingModule.Core/TrainingModule.Core.csproj" />
   <Project Path="TrainingModule.Data/TrainingModule.Data.csproj" />
   <Project Path="TrainingModule.Shared/TrainingModule.Shared.csproj" />
+  <Project Path="TrainingModule.Tests/TrainingModule.Tests.csproj" />
 </Solution>

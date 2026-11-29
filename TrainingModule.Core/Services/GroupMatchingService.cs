@@ -1,53 +1,101 @@
-﻿using TrainingModule.Shared.Models;
+﻿using Microsoft.EntityFrameworkCore;
+using TrainingModule.Data;
+using TrainingModule.Shared.Entities;
 
 namespace TrainingModule.Core.Services;
 
 public class GroupMatchingService : IGroupMatchingService
 {
-    public MatchingResult MatchApplicantsToGroups(List<Applicant> applicants, List<TrainingGroup> groups)
+    private readonly TrainingDbContext _context;
+
+    public GroupMatchingService(TrainingDbContext context)
     {
-        var result = new MatchingResult();
+        _context = context;
+    }
 
-        // 1. Приоритизация: сортируем соискателей по дате постановки на учёт
-        var sortedApplicants = applicants.OrderBy(a => a.RegistrationDate).ToList();
+    public async Task<List<User>> FindMatchingCandidatesAsync(int groupId)
+    {
+        var group = await _context.TrainingGroups
+            .Include(g => g.Course)
+            .Include(g => g.GroupCriteria)
+                .ThenInclude(gc => gc.Criterion)
+            .FirstOrDefaultAsync(g => g.Id == groupId);
 
-        foreach (var applicant in sortedApplicants)
+        if (group == null)
+            throw new InvalidOperationException($"Группа с ID={groupId} не найдена");
+
+        var currentMemberIds = await _context.Enrollments
+            .Where(e => e.GroupId == groupId)
+            .Select(e => e.UserId)
+            .ToListAsync();
+
+        var freeSlots = group.Course.MaxStudents - currentMemberIds.Count;
+        if (freeSlots <= 0)
+            return new List<User>();
+
+        var allUsers = await _context.Users
+            .Where(u => u.Role == "user" && !currentMemberIds.Contains(u.Id))
+            .ToListAsync();
+
+        var matchedUsers = new List<User>();
+
+        foreach (var user in allUsers)
         {
-            bool isAssigned = false;
-
-            // 2. Поиск подходящей группы
-            foreach (var group in groups)
+            if (MatchesCriteria(user, group.GroupCriteria.ToList()))
             {
-                // Проверка жёстких критериев
-                if (applicant.Age < group.MinAge || applicant.Age > group.MaxAge) continue;
-                if (applicant.EducationLevel != group.RequiredEducation) continue;
-
-                // 3. Проверка вместимости
-                if (group.CurrentCount >= group.MaxCapacity) continue;
-
-                // Зачисление
-                group.CurrentCount++;
-                result.SuccessfulMatches.Add(new MatchRecord
-                {
-                    ApplicantId = applicant.Id,
-                    GroupId = group.Id,
-                    Reason = "Соответствует критериям и есть места"
-                });
-                isAssigned = true;
-                break;
-            }
-
-            if (!isAssigned)
-            {
-                result.FailedMatches.Add(new MatchRecord
-                {
-                    ApplicantId = applicant.Id,
-                    GroupId = null,
-                    Reason = "Нет подходящих групп или места заполнены"
-                });
+                matchedUsers.Add(user);
+                if (matchedUsers.Count >= freeSlots)
+                    break;
             }
         }
 
-        return result;
+        return matchedUsers;
+    }
+
+    private bool MatchesCriteria(User user, List<GroupCriterion> criteria)
+    {
+        foreach (var criterion in criteria)
+        {
+            if (!MatchesSingleCriterion(user, criterion))
+                return false;
+        }
+        return true;
+    }
+
+    private bool MatchesSingleCriterion(User user, GroupCriterion criterion)
+    {
+        var criterionName = criterion.Criterion.Name.ToLower();
+        var value = criterion.Value?.ToLower();
+
+        switch (criterionName)
+        {
+            case "возраст":
+                if (value == null || !user.BirthDate.HasValue) return true;
+                var age = DateTime.Now.Year - user.BirthDate.Value.Year;
+                var range = ParseRange(value);
+                return age >= range.Min && age <= range.Max;
+
+            case "образование":
+                if (value == null || string.IsNullOrEmpty(user.Education)) return true;
+                return user.Education.ToLower().Contains(value);
+
+            case "профессия":
+                if (value == null || string.IsNullOrEmpty(user.Profession)) return true;
+                return user.Profession.ToLower().Contains(value);
+
+            case "статус":
+                return true;
+
+            default:
+                return true;
+        }
+    }
+
+    private (int Min, int Max) ParseRange(string range)
+    {
+        var parts = range.Split('-');
+        if (parts.Length == 2 && int.TryParse(parts[0], out var min) && int.TryParse(parts[1], out var max))
+            return (min, max);
+        return (0, 999);
     }
 }
