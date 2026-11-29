@@ -16,6 +16,7 @@ public class Attendance
     [MaxLength(20)]
     public string Status { get; set; } = "absent"; // present, absent, late, excused
 
+   
     public string? Note { get; set; }
 
     // Навигационное свойство

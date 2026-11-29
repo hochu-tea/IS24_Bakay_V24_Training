@@ -7,7 +7,6 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <ProjectReference Include="..\TrainingModule.Core\TrainingModule.Core.csproj" />
     <ProjectReference Include="..\TrainingModule.Shared\TrainingModule.Shared.csproj" />
   </ItemGroup>
 
